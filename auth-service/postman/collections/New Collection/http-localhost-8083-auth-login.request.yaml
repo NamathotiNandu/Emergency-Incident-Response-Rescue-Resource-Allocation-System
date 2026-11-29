@@ -1,0 +1,9 @@
+$kind: http-request
+name: Official Login
+description: ""
+url: "{{baseUrl}}/auth/login"
+method: POST
+body:
+  type: json
+  content: "{\r\n  \"username\": \"{{officialUsername}}\",\r\n  \"password\": \"{{officialPassword}}\"\r\n}"
+order: 1790013978418

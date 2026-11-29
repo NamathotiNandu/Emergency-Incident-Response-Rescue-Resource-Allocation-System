@@ -1,0 +1,94 @@
+services:
+  eureka-server:
+    build:
+      context: ./eureka-server
+    ports:
+      - "8761:8761"
+    environment:
+      SERVER_PORT: 8761
+    restart: unless-stopped
+
+  auth-service:
+    build:
+      context: ./auth-service
+    depends_on:
+      - eureka-server
+    ports:
+      - "127.0.0.1:8083:8083"
+    environment:
+      SERVER_PORT: 8083
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the .env file}
+      AEGIS_BOOTSTRAP_OFFICIAL_USERNAME: ${AEGIS_BOOTSTRAP_OFFICIAL_USERNAME:?Set the bootstrap official username in the .env file}
+      AEGIS_BOOTSTRAP_OFFICIAL_EMAIL: ${AEGIS_BOOTSTRAP_OFFICIAL_EMAIL:?Set the bootstrap official email in the .env file}
+      AEGIS_BOOTSTRAP_OFFICIAL_PASSWORD: ${AEGIS_BOOTSTRAP_OFFICIAL_PASSWORD:?Set a bootstrap official password in the .env file}
+    volumes:
+      - auth-data:/app/data
+    restart: unless-stopped
+
+  incident-service:
+    build:
+      context: ./incident-service
+    depends_on:
+      - eureka-server
+    ports:
+      - "127.0.0.1:8084:8084"
+    environment:
+      SERVER_PORT: 8084
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the .env file}
+    volumes:
+      - incident-data:/app/data
+    restart: unless-stopped
+
+  resource-service:
+    build:
+      context: ./resource-service
+    depends_on:
+      - eureka-server
+    ports:
+      - "127.0.0.1:8085:8085"
+    environment:
+      SERVER_PORT: 8085
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the .env file}
+    volumes:
+      - resource-data:/app/data
+    restart: unless-stopped
+
+  response-service:
+    build:
+      context: ./response-service
+    depends_on:
+      - eureka-server
+    ports:
+      - "127.0.0.1:8086:8086"
+    environment:
+      SERVER_PORT: 8086
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the .env file}
+    volumes:
+      - response-data:/app/data
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+    depends_on:
+      - eureka-server
+      - auth-service
+      - incident-service
+      - resource-service
+      - response-service
+    environment:
+      SERVER_PORT: 8080
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  auth-data:
+  incident-data:
+  resource-data:
+  response-data:

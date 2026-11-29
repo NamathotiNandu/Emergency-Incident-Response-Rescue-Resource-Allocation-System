@@ -1,0 +1,256 @@
+{
+  "info": {
+    "_postman_id": "74b69332-0e22-4cd7-851a-28b7747a8405",
+    "name": "Aegis Emergency Response API",
+    "description": "JWT login, role-based access, incident/resource creation, and responder dispatch through the API Gateway.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "officialUsername", "value": "official" },
+    { "key": "officialPassword", "value": "" },
+    { "key": "responderUsername", "value": "responder-1" },
+    { "key": "responderEmail", "value": "responder-1@example.test" },
+    { "key": "responderPassword", "value": "" },
+    { "key": "officialToken", "value": "" },
+    { "key": "responderToken", "value": "" },
+    { "key": "incidentId", "value": "" },
+    { "key": "resourceId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Register responder (run once)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{responderUsername}}\",\n  \"email\": \"{{responderEmail}}\",\n  \"password\": \"{{responderPassword}}\",\n  \"role\": \"RESPONDER\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/register"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Responder registration succeeds (201)', function () { pm.response.to.have.status(201); });",
+              "if (pm.response.code === 201) { pm.environment.set('responderUsername', pm.response.json().username); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Sign in as official",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{officialUsername}}\",\n  \"password\": \"{{officialPassword}}\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Official login succeeds', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) {",
+              "  const body = pm.response.json();",
+              "  pm.test('Official receives a bearer JWT', function () { pm.expect(body.token).to.be.a('string').and.not.empty; pm.expect(body.tokenType).to.eql('Bearer'); });",
+              "  pm.test('Token identifies the official role', function () { pm.expect(body.role).to.eql('OFFICIAL'); });",
+              "  pm.environment.set('officialToken', body.token);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Sign in as responder",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{responderUsername}}\",\n  \"password\": \"{{responderPassword}}\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Responder login succeeds', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) {",
+              "  const body = pm.response.json();",
+              "  pm.test('Token identifies the responder role', function () { pm.expect(body.role).to.eql('RESPONDER'); });",
+              "  pm.environment.set('responderToken', body.token);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Official profile (JWT required)",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{officialToken}}", "type": "string" }]
+        },
+        "method": "GET",
+        "url": "{{baseUrl}}/auth/profile"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Authenticated official profile succeeds', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) { pm.test('Profile includes official authority', function () { pm.expect(pm.response.json().authorities[0].authority).to.eql('ROLE_OFFICIAL'); }); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Security check - protected endpoint without JWT (expect 401)",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "GET",
+        "url": "{{baseUrl}}/incidents"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Protected endpoint rejects missing JWT (401)', function () { pm.response.to.have.status(401); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Security check - responder cannot create resource (expect 403)",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{responderToken}}", "type": "string" }]
+        },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"resourceType\": \"Rescue Boat\",\n  \"resourceName\": \"Unauthorized test resource\",\n  \"location\": \"Zone 2\",\n  \"quantity\": 1\n}"
+        },
+        "url": "{{baseUrl}}/resources"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Responder is denied resource creation (403)', function () { pm.response.to.have.status(403); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Report incident as official",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{officialToken}}", "type": "string" }]
+        },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"incidentType\": \"Flood\",\n  \"location\": \"Zone 4\",\n  \"severity\": \"CRITICAL\",\n  \"description\": \"Postman review test incident\"\n}"
+        },
+        "url": "{{baseUrl}}/incidents"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Official can report an incident (201)', function () { pm.response.to.have.status(201); });",
+              "if (pm.response.code === 201) { pm.environment.set('incidentId', pm.response.json().id); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Add rescue resource as official",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{officialToken}}", "type": "string" }]
+        },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"resourceType\": \"Rescue Boat\",\n  \"resourceName\": \"Postman Test Boat\",\n  \"location\": \"Zone 2\",\n  \"quantity\": 1\n}"
+        },
+        "url": "{{baseUrl}}/resources"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Official can register a rescue resource (201)', function () { pm.response.to.have.status(201); });",
+              "if (pm.response.code === 201) { pm.environment.set('resourceId', pm.response.json().id); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Dispatch response as responder",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{responderToken}}", "type": "string" }]
+        },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"incidentId\": {{incidentId}},\n  \"resourceId\": {{resourceId}},\n  \"notes\": \"Postman responder dispatch test\"\n}"
+        },
+        "url": "{{baseUrl}}/responses"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Responder dispatch succeeds (201)', function () { pm.response.to.have.status(201); });",
+              "if (pm.response.code === 201) { pm.test('Response was dispatched', function () { pm.expect(pm.response.json().responseStatus).to.eql('DISPATCHED'); }); }"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
